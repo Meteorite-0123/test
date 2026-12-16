@@ -1,32 +1,29 @@
-name: Update M3U8 Playlist
+import html
+import re
+import requests
 
-on:
-  schedule:
-    - cron: "*/30 * * * *"
-  workflow_dispatch:
+CHANNELS = [
+    ("NOW TV", "https://ornek-kaynak-sayfa.com/nowtv"),
+]
 
-jobs:
-  update:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repo
-        uses: actions/checkout@v4
+HEADERS = {
+    "User-Agent": "Mozilla/5.0",
+    "Referer": "https://google.com/"
+}
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
+lines = ["#EXTM3U"]
 
-      - name: Install dependencies
-        run: pip install requests
+for name, url in CHANNELS:
+    try:
+        r = requests.get(url, headers=HEADERS, timeout=15)
+        text = html.unescape(r.text).replace("\\/", "/")
+        match = re.search(r'https?://[^\s"\'<>]+\.m3u8(?:\?[^\s"\'<>]*)?', text)
+        if match:
+            m3u8_url = match.group(0).rstrip("\\")
+            lines.append(f'#EXTINF:-1,{name}')
+            lines.append(m3u8_url)
+    except Exception:
+        pass
 
-      - name: Fetch streams
-        run: python update.py
-
-      - name: Commit and push if changed
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add playlist.m3u8
-          git diff --staged --quiet || git commit -m "Update playlist.m3u8"
-          git push
+with open("playlist.m3u8", "w", encoding="utf-8") as f:
+    f.write("\n".join(lines) + "\n")
